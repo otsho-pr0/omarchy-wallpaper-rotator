@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "otsho-pr0.wallpaper-rotator",
+	"name": "Wallpaper Rotator",
+	"version": "1.0.0",
+	"author": "otsho-pr0",
+	"license": "MIT",
+	"description": "Automatically cycles the active Omarchy theme background using omarchy-theme-bg-next on a timer.",
+	"kinds": ["bar-widget"],
+	"entryPoints": {
+		"barWidget": "BarWidget.qml"
+	},
+	"barWidget": {
+		"displayName": "Wallpaper Rotator",
+		"category": "Appearance",
+		"allowMultiple": false,
+		"defaultSection": "tray",
+		"defaults": {
+			"intervalMinutes": 30,
+			"paused": false
+		},
+		"schema": [
+			{
+				"key": "intervalMinutes",
+				"type": "number",
+				"label": "Rotation Interval (minutes)"
+			},
+			{
+				"key": "paused",
+				"type": "boolean",
+				"label": "Pause Rotation"
+			}
+		]
+	}
+}
+
