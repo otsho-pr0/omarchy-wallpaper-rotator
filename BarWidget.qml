@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
@@ -12,12 +13,17 @@ BarWidget {
 	id: root
 	moduleName: "otsho-pr0.wallpaper-rotator"
 
-	readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
-	readonly property color fgColor: bar ? bar.barForeground : Commons.Color.text
-	readonly property color bgColor: Commons.Color && Commons.Color.surface ? Commons.Color.surface : "#1e1e2e"
-	readonly property color accentColor: Commons.Color && Commons.Color.accent ? Commons.Color.accent : "#89b4fa"
-	readonly property string uiFont: root.bar && root.bar.fontFamily ? root.bar.fontFamily : "sans-serif"
-	readonly property int normalFontSize: 12
+	// Omarchy theme & style tokens (live-updates on theme switch)
+	readonly property int barSize: root.bar ? root.bar.barSize : (root.vertical ? Style.bar.sizeVertical : Style.bar.sizeHorizontal)
+	readonly property color fgColor: Commons.Color.bar?.icon
+	?? Commons.Color.bar?.foreground
+	?? Commons.Color.foreground
+
+	readonly property color popupBgColor: Commons.Color.popups.background
+	readonly property color popupFgColor: Commons.Color.popups.foreground ?? Commons.Color.foreground
+	readonly property color accentColor: Commons.Color.accent
+	readonly property string uiFont: root.bar && root.bar.fontFamily ? root.bar.fontFamily : Style.font.family
+	readonly property int normalFontSize: Style.font.body ?? Style.font.caption ?? 12
 
 	// Nerd Font icons (nf-md-wallpaper & nf-md-pause)
 	readonly property string iconActive: "\udb83\ude09"
@@ -54,6 +60,15 @@ BarWidget {
 	Layout.maximumWidth: itemSize
 	Layout.maximumHeight: itemSize
 
+	// Required by Omarchy shell summon/hide IPC commands
+	function open(): void {
+		root.panelOpen = true
+	}
+
+	function close(): void {
+		root.panelOpen = false
+	}
+
 	Process {
 		id: mkdirProcess
 		command: ["mkdir", "-p", root.stateDir]
@@ -66,9 +81,7 @@ BarWidget {
 		watchChanges: true
 		onFileChanged: reload()
 		onLoadFailed: function(error) {
-			if (error === FileViewError.FileNotFound) {
-				writeAdapter()
-			}
+			writeAdapter()
 		}
 
 		JsonAdapter {
@@ -87,7 +100,7 @@ BarWidget {
 		id: hoverHandler
 	}
 
-	function triggerNextWallpaper() {
+	function triggerNextWallpaper(): void {
 		if (!nextBgProcess.running) {
 			nextBgProcess.running = true
 		}
@@ -96,7 +109,7 @@ BarWidget {
 		}
 	}
 
-	function togglePause() {
+	function togglePause(): void {
 		stateAdapter.paused = !stateAdapter.paused
 		if (typeof settings !== "undefined" && settings) {
 			settings.paused = stateAdapter.paused
@@ -110,7 +123,7 @@ BarWidget {
 		}
 	}
 
-	function setInterval(minutes) {
+	function setInterval(minutes: int): void {
 		var clamped = Math.max(1, Math.round(minutes))
 		stateAdapter.intervalMinutes = clamped
 		if (typeof settings !== "undefined" && settings) {
@@ -145,7 +158,7 @@ BarWidget {
 
 	Rectangle {
 		anchors.fill: parent
-		radius: Style.radius ? Style.radius.small : 6
+		radius: Style.cornerRadius
 		color: (hoverHandler.hovered || root.panelOpen)
 		? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
 		: "transparent"
@@ -153,17 +166,16 @@ BarWidget {
 		Text {
 			id: glyphText
 			anchors.centerIn: parent
-			anchors.verticalCenterOffset: root.panelOpen ? -1 : 0
 			textFormat: Text.PlainText
 			text: root.paused ? root.iconPaused : root.iconActive
 			color: root.panelOpen
-			? root.accentColor
-			: (root.paused ? Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.45) : root.fgColor)
-			font.family: root.bar && root.bar.fontFamily ? root.bar.fontFamily : "Symbols Nerd Font Mono"
-			font.pixelSize: Math.round(root.barSize * 0.55)
+				? root.accentColor
+				: (root.paused ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.45) : root.fgColor)
+			font.family: Style.font.iconFamily ?? "Symbols Nerd Font Mono"
+			font.pixelSize: Style.bar.iconSize ?? Math.round(root.barSize * 0.48)
 		}
 
-		// Superwhisper-style active indicator line underneath the icon
+		// Active indicator line underneath the icon
 		Rectangle {
 			id: activeLine
 			anchors.horizontalCenter: parent.horizontalCenter
@@ -238,19 +250,18 @@ BarWidget {
 		anchor.item: root
 		anchor.edges: Edges.Bottom
 		anchor.gravity: Edges.Bottom
-		anchor.margins.top: 6
+		anchor.margins.top: Style.space(6)
 
 		implicitWidth: panelCard.implicitWidth
 		implicitHeight: panelCard.implicitHeight
 
-		Rectangle {
+		BorderSurface {
 			id: panelCard
-			implicitWidth: 210
-			implicitHeight: panelContent.implicitHeight + 20
-			radius: Style.radius ? Style.radius.medium : 8
-			color: root.bgColor
-			border.width: 1
-			border.color: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
+			implicitWidth: Style.space(220)
+			implicitHeight: panelContent.implicitHeight + contentTopInset + contentBottomInset
+			color: root.popupBgColor
+			borderSpec: Border.surfaceSpec("popups", "border", Commons.Color.popups.border, 1)
+			padding: Style.spacing.popupPadding ?? Style.space(10)
 
 			MouseArea {
 				anchors.fill: parent
@@ -260,8 +271,11 @@ BarWidget {
 			ColumnLayout {
 				id: panelContent
 				anchors.fill: parent
-				anchors.margins: 10
-				spacing: 8
+				anchors.topMargin: panelCard.contentTopInset
+				anchors.rightMargin: panelCard.contentRightInset
+				anchors.bottomMargin: panelCard.contentBottomInset
+				anchors.leftMargin: panelCard.contentLeftInset
+				spacing: Style.space(8)
 
 				// Header row
 				RowLayout {
@@ -270,7 +284,7 @@ BarWidget {
 					Text {
 						textFormat: Text.PlainText
 						text: "Wallpaper Rotator"
-						color: root.fgColor
+						color: root.popupFgColor
 						font.family: root.uiFont
 						font.pixelSize: root.normalFontSize
 						font.bold: true
@@ -278,16 +292,18 @@ BarWidget {
 					}
 
 					Rectangle {
-						width: 20
-						height: 20
-						radius: 5
-						color: closeMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.15) : "transparent"
+						width: Style.space(20)
+						height: Style.space(20)
+						radius: Style.cornerRadius
+						color: closeMouse.containsMouse
+						? Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.15)
+						: "transparent"
 
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
 							text: "✕"
-							color: root.fgColor
+							color: root.popupFgColor
 							font.family: root.uiFont
 							font.pixelSize: root.normalFontSize
 						}
@@ -304,30 +320,30 @@ BarWidget {
 				// Interval stepper (-  30 min  +)
 				RowLayout {
 					Layout.fillWidth: true
-					spacing: 6
+					spacing: Style.space(6)
 
 					Text {
 						textFormat: Text.PlainText
 						text: "Interval"
-						color: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.75)
+						color: Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.75)
 						font.family: root.uiFont
 						font.pixelSize: root.normalFontSize
 						Layout.fillWidth: true
 					}
 
 					Rectangle {
-						width: 24
-						height: 24
-						radius: 5
+						width: Style.space(24)
+						height: Style.space(24)
+						radius: Style.cornerRadius
 						color: minusMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
+						? Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.2)
+						: Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.1)
 
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
 							text: "-"
-							color: root.fgColor
+							color: root.popupFgColor
 							font.family: root.uiFont
 							font.pixelSize: root.normalFontSize
 							font.bold: true
@@ -344,32 +360,30 @@ BarWidget {
 					Text {
 						textFormat: Text.PlainText
 						text: root.intervalMinutes + " min"
-						color: root.fgColor
+						color: root.popupFgColor
 						font.family: root.uiFont
 						font.pixelSize: root.normalFontSize
 						font.bold: true
 						horizontalAlignment: Text.AlignHCenter
-						Layout.minimumWidth: 46
+						Layout.minimumWidth: Style.space(48)
 					}
 
 					Rectangle {
-						width: 24
-						height: 24
-						radius: 5
+						width: Style.space(24)
+						height: Style.space(24)
+						radius: Style.cornerRadius
 						color: plusMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
-
+						? Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.2)
+						: Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.1)
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
 							text: "+"
-							color: root.fgColor
+							color: root.popupFgColor
 							font.family: root.uiFont
 							font.pixelSize: root.normalFontSize
 							font.bold: true
 						}
-
 						MouseArea {
 							id: plusMouse
 							anchors.fill: parent
@@ -378,32 +392,30 @@ BarWidget {
 						}
 					}
 				}
-
 				// Quick presets row
 				RowLayout {
 					Layout.fillWidth: true
-					spacing: 5
-
+					spacing: Style.space(5)
 					Repeater {
 						model: root.presetList
 						delegate: Rectangle {
 							required property int modelData
 							readonly property bool isSelected: root.intervalMinutes === modelData
 							Layout.fillWidth: true
-							height: 24
-							radius: 5
+							height: Style.space(24)
+							radius: Style.cornerRadius
 							color: isSelected
 							? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
 							: (presetMouse.containsMouse
-							? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.16)
-							: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.08))
+							? Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.16)
+							: Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.08))
 							border.width: isSelected ? 1 : 0
 							border.color: root.accentColor
 							Text {
 								anchors.centerIn: parent
 								textFormat: Text.PlainText
 								text: modelData + "m"
-								color: isSelected ? root.accentColor : root.fgColor
+								color: isSelected ? root.accentColor : root.popupFgColor
 								font.family: root.uiFont
 								font.pixelSize: root.normalFontSize
 								font.bold: isSelected
@@ -420,19 +432,19 @@ BarWidget {
 				// Action buttons: Next & Pause/Resume
 				RowLayout {
 					Layout.fillWidth: true
-					spacing: 6
+					spacing: Style.space(6)
 					Rectangle {
 						Layout.fillWidth: true
-						height: 26
-						radius: 5
+						height: Style.space(26)
+						radius: Style.cornerRadius
 						color: nextMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
+						? Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.2)
+						: Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.1)
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
 							text: "Next Now"
-							color: root.fgColor
+							color: root.popupFgColor
 							font.family: root.uiFont
 							font.pixelSize: root.normalFontSize
 						}
@@ -445,18 +457,18 @@ BarWidget {
 					}
 					Rectangle {
 						Layout.fillWidth: true
-						height: 26
-						radius: 5
+						height: Style.space(26)
+						radius: Style.cornerRadius
 						color: root.paused
 						? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, pauseMouse.containsMouse ? 0.35 : 0.22)
 						: (pauseMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1))
+						? Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.2)
+						: Qt.rgba(root.popupFgColor.r, root.popupFgColor.g, root.popupFgColor.b, 0.1))
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
 							text: root.paused ? "Resume" : "Pause"
-							color: root.paused ? root.accentColor : root.fgColor
+							color: root.paused ? root.accentColor : root.popupFgColor
 							font.family: root.uiFont
 							font.pixelSize: root.normalFontSize
 							font.bold: root.paused
