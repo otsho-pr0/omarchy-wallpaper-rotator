@@ -25,6 +25,13 @@ A native [Omarchy](https://omarchy.org) Quickshell bar plugin that automatically
    ```sh
    omarchy plugin add https://github.com/otsho-pr0/omarchy-wallpaper-rotator --enable
    ```
+
+## • Removing the Plugin
+
+   ```sh
+   omarchy plugin remove otsho-pr0.wallpaper-rotator
+   ```
+
 ## Usage
 
 | Action | Trigger |
