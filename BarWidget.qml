@@ -159,9 +159,7 @@ BarWidget {
 	Rectangle {
 		anchors.fill: parent
 		radius: Style.cornerRadius
-		color: (hoverHandler.hovered || root.panelOpen)
-		? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
-		: "transparent"
+		color: "transparent"
 
 		Text {
 			id: glyphText
