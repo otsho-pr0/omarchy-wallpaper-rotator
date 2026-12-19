@@ -23,7 +23,7 @@ A native [Omarchy](https://omarchy.org) Quickshell bar plugin that automatically
 
 1. Install using git:
    ```sh
-omarchy plugin add https://github.com/otsho-pr0/omarchy-wallpaper-rotator --enable
+    omarchy plugin add https://github.com/otsho-pr0/omarchy-wallpaper-rotator --enable
    ```
 ## Usage
 
