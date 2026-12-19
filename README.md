@@ -1,8 +1,7 @@
 # Wallpaper Rotator
 ![](./preview.jpg)
-A native [Omarchy](https://omarchy.org)
-
-Quickshell bar plugin that automatically rotates your desktop wallpaper on a configurable timer using `omarchy-theme-bg-next`, styled dynamically with your active Omarchy theme.
+---
+A native [Omarchy](https://omarchy.org) Quickshell bar plugin that automatically rotates your desktop wallpaper on a configurable timer using `omarchy-theme-bg-next`, styled dynamically with your active Omarchy theme.
 ## Features
 
 - **Automatic Rotation:** Cycles through your current theme's wallpapers at a customizable interval (default: `30` minutes).
