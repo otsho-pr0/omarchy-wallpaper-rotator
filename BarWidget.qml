@@ -19,7 +19,7 @@ BarWidget {
 	readonly property int normalFontSize: 12
 
 	// Nerd Font icons (nf-md-wallpaper & nf-md-pause)
-	readonly property string iconActive: "\udb83\ude09"
+	readonly property string iconActive: "\uDB80\uDEE9"
 	readonly property string iconPaused: "\udb80\udfe4"
 
 	// Persistence state path
