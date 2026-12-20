@@ -41,6 +41,9 @@ BarWidget {
 	property bool hovered: hoverHandler.hovered || panelOpen
 	property bool containsMouse: hoverHandler.hovered || panelOpen
 
+	readonly property int minIntervalMinutes: 1
+	readonly property int maxIntervalMinutes: 35791
+
 	readonly property var presetList: [5, 15, 30, 60]
 	readonly property real itemSize: barSize
 
@@ -83,8 +86,9 @@ BarWidget {
 			try {
 				const parsed = JSON.parse(raw)
 				if (parsed.intervalMinutes !== undefined) {
-					const loadedInterval = Math.max(1, Math.round(Number(parsed.intervalMinutes)))
-					if (!isNaN(loadedInterval)) {
+					const rawInterval = Number(parsed.intervalMinutes)
+					if (Number.isFinite(rawInterval)) {
+						const loadedInterval = Math.min(root.maxIntervalMinutes, Math.max(root.minIntervalMinutes, Math.round(rawInterval)))
 						root.intervalMinutes = loadedInterval
 						if (settings) settings.intervalMinutes = loadedInterval
 					}
@@ -174,7 +178,9 @@ BarWidget {
 	}
 
 	function setInterval(minutes) {
-		const clamped = Math.max(1, Math.round(minutes))
+		const numeric = Number(minutes)
+		if (!Number.isFinite(numeric)) return
+		const clamped = Math.min(root.maxIntervalMinutes, Math.max(root.minIntervalMinutes, Math.round(numeric)))
 		root.intervalMinutes = clamped
 		if (settings) {
 			settings.intervalMinutes = clamped
@@ -189,7 +195,7 @@ BarWidget {
 
 	Timer {
 		id: rotationTimer
-		interval: root.intervalMinutes * 60 * 1000
+		interval: Math.min(root.maxIntervalMinutes, Math.max(root.minIntervalMinutes, root.intervalMinutes)) * 60 * 1000
 		repeat: true
 		running: !root.paused
 		triggeredOnStart: false
