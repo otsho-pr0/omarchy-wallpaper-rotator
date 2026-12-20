@@ -11,10 +11,11 @@ BarWidget {
 	moduleName: "otsho-pr0.wallpaper-rotator"
 
 	readonly property int barSize: bar ? bar.barSize : Style.bar.sizeHorizontal
-	readonly property color fgColor: bar ? bar.barForeground : Commons.Color.text
-	readonly property color bgColor: Commons.Color && Commons.Color.surface ? Commons.Color.surface : "#1e1e2e"
-	readonly property color accentColor: Commons.Color && Commons.Color.accent ? Commons.Color.accent : "#89b4fa"
-	readonly property string uiFont: root.bar && root.bar.fontFamily ? root.bar.fontFamily : "sans-serif"
+	readonly property color iconColor: bar.barForeground
+	readonly property color fgColor: Commons.Color.foreground
+	readonly property color bgColor: Commons.Color.background
+	readonly property color accentColor: Commons.Color.accent
+	readonly property string uiFont: root.bar.fontFamily
 	readonly property int normalFontSize: 12
 
 	// Nerd Font icons (nf-md-wallpaper & nf-md-pause)
@@ -217,7 +218,7 @@ BarWidget {
 			anchors.verticalCenterOffset: root.panelOpen ? -1 : 0
 			textFormat: Text.PlainText
 			text: root.paused ? root.iconPaused : root.iconActive
-			color: root.panelOpen ? root.accentColor : (root.paused ? Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.45) : root.fgColor)
+			color: root.iconColor
 			font.family: root.bar && root.bar.fontFamily ? root.bar.fontFamily : "Symbols Nerd Font Mono"
 			font.pixelSize: Math.round(root.barSize * 0.55)
 		}
@@ -286,10 +287,10 @@ BarWidget {
 			id: panelCard
 			implicitWidth: 210
 			implicitHeight: panelContent.implicitHeight + 20
-			radius: Style.radius ? Style.radius.medium : 8
+			radius: Commons.Style.cornerRadius
 			color: root.bgColor
-			border.width: 1
-			border.color: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
+			border.width: 2
+			border.color: Commons.Color.accent
 
 			ColumnLayout {
 				id: panelContent
