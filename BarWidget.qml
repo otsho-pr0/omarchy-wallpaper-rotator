@@ -22,6 +22,11 @@ BarWidget {
 	readonly property string iconActive: "\udb83\ude09"
 	readonly property string iconPaused: "\udb80\udfe4"
 
+	// Persistence state path
+	readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/quickshell"
+	readonly property string statePath: stateDir + "/wallpaper-rotator.json"
+	property bool stateLoaded: false
+
 	property int intervalMinutes: {
 		var val = settings && settings.intervalMinutes !== undefined
 		? Number(settings.intervalMinutes)
@@ -57,6 +62,68 @@ BarWidget {
 
 	HoverHandler {
 		id: hoverHandler
+	}
+
+	// Ensure config directory exists on startup
+	Process {
+		id: ensureDirProcess
+		command: ["mkdir", "-p", root.stateDir]
+		running: true
+		onExited: stateFile.reload()
+	}
+
+	// Load & save JSON state via Quickshell.Io FileView
+	FileView {
+		id: stateFile
+		path: root.statePath
+		watchChanges: true
+
+		onLoaded: function(data) {
+			if (!data || data.trim() === "") {
+				root.stateLoaded = true
+				return
+			}
+			try {
+				var parsed = JSON.parse(data)
+				if (parsed.intervalMinutes !== undefined) {
+					var loadedInterval = Math.max(1, Math.round(Number(parsed.intervalMinutes)))
+					if (!isNaN(loadedInterval)) {
+						root.intervalMinutes = loadedInterval
+						if (settings) settings.intervalMinutes = loadedInterval
+					}
+				}
+				if (parsed.paused !== undefined) {
+					var loadedPaused = Boolean(parsed.paused)
+					root.paused = loadedPaused
+					if (settings) settings.paused = loadedPaused
+				}
+			} catch (e) {
+				console.warn("WallpaperRotator: Failed to parse saved state:", e)
+			}
+			root.stateLoaded = true
+		}
+
+		onLoadFailed: function(error) {
+			// File does not exist yet; mark ready so future changes can create it
+			root.stateLoaded = true
+		}
+	}
+
+	Timer {
+		id: saveDebounceTimer
+		interval: 250
+		onTriggered: {
+			var payload = {
+				intervalMinutes: root.intervalMinutes,
+				paused: root.paused
+			}
+			stateFile.setText(JSON.stringify(payload, null, 2))
+		}
+	}
+
+	function saveState() {
+		if (!root.stateLoaded) return
+		saveDebounceTimer.restart()
 	}
 
 	// 1. Expose open(), close(), and toggle() for Omarchy's bar & CLI
@@ -95,6 +162,7 @@ BarWidget {
 		} else {
 			rotationTimer.restart()
 		}
+		root.saveState()
 	}
 
 	function setInterval(minutes) {
@@ -103,6 +171,7 @@ BarWidget {
 		if (settings) {
 			settings.intervalMinutes = clamped
 		}
+		root.saveState()
 	}
 
 	Process {
@@ -324,7 +393,6 @@ BarWidget {
 						color: plusMouse.containsMouse
 						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
 						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
-
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
@@ -334,7 +402,6 @@ BarWidget {
 							font.pixelSize: root.normalFontSize
 							font.bold: true
 						}
-
 						MouseArea {
 							id: plusMouse
 							anchors.fill: parent
@@ -343,12 +410,10 @@ BarWidget {
 						}
 					}
 				}
-
 				// Quick presets row
 				RowLayout {
 					Layout.fillWidth: true
 					spacing: 5
-
 					Repeater {
 						model: root.presetList
 						delegate: Rectangle {
@@ -364,7 +429,6 @@ BarWidget {
 							: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.08))
 							border.width: isSelected ? 1 : 0
 							border.color: root.accentColor
-
 							Text {
 								anchors.centerIn: parent
 								textFormat: Text.PlainText
@@ -374,7 +438,6 @@ BarWidget {
 								font.pixelSize: root.normalFontSize
 								font.bold: isSelected
 							}
-
 							MouseArea {
 								id: presetMouse
 								anchors.fill: parent
@@ -384,12 +447,10 @@ BarWidget {
 						}
 					}
 				}
-
 				// Action buttons: Next & Pause/Resume
 				RowLayout {
 					Layout.fillWidth: true
 					spacing: 6
-
 					Rectangle {
 						Layout.fillWidth: true
 						height: 26
