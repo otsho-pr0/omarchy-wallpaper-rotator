@@ -18,7 +18,6 @@ BarWidget {
 	readonly property string uiFont: root.bar.fontFamily
 	readonly property int normalFontSize: 12
 
-	// Nerd Font icons (nf-md-wallpaper & nf-md-pause)
 	readonly property string iconActive: "\uDB80\uDEE9"
 	readonly property string iconPaused: "\udb80\udfe4"
 
