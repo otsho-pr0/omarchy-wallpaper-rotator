@@ -1,5 +1,4 @@
 pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -26,15 +25,10 @@ BarWidget {
 	readonly property string stateDir: Quickshell.env("HOME") + "/.local/state/quickshell"
 	readonly property string statePath: stateDir + "/wallpaper-rotator.json"
 	property bool stateLoaded: false
+	property bool isSaving: false
 
-	property int intervalMinutes: {
-		var val = settings && settings.intervalMinutes !== undefined
-		? Number(settings.intervalMinutes)
-		: 30
-		return Math.max(1, isNaN(val) ? 30 : Math.round(val))
-	}
-
-	property bool paused: settings && settings.paused === true
+	property int intervalMinutes: 30
+	property bool paused: false
 	property bool panelOpen: false
 
 	// Tray drawer expansion & BarWidget state flags
@@ -64,7 +58,7 @@ BarWidget {
 		id: hoverHandler
 	}
 
-	// Ensure config directory exists on startup
+	// Ensure config directory exists on startup, then load state
 	Process {
 		id: ensureDirProcess
 		command: ["mkdir", "-p", root.stateDir]
@@ -76,24 +70,26 @@ BarWidget {
 	FileView {
 		id: stateFile
 		path: root.statePath
-		watchChanges: true
+		blockLoading: true
 
-		onLoaded: function(data) {
-			if (!data || data.trim() === "") {
+		onLoaded: {
+			if (root.isSaving) return
+			const raw = stateFile.text()
+			if (!raw || raw.trim() === "") {
 				root.stateLoaded = true
 				return
 			}
 			try {
-				var parsed = JSON.parse(data)
+				const parsed = JSON.parse(raw)
 				if (parsed.intervalMinutes !== undefined) {
-					var loadedInterval = Math.max(1, Math.round(Number(parsed.intervalMinutes)))
+					const loadedInterval = Math.max(1, Math.round(Number(parsed.intervalMinutes)))
 					if (!isNaN(loadedInterval)) {
 						root.intervalMinutes = loadedInterval
 						if (settings) settings.intervalMinutes = loadedInterval
 					}
 				}
 				if (parsed.paused !== undefined) {
-					var loadedPaused = Boolean(parsed.paused)
+					const loadedPaused = Boolean(parsed.paused)
 					root.paused = loadedPaused
 					if (settings) settings.paused = loadedPaused
 				}
@@ -104,8 +100,18 @@ BarWidget {
 		}
 
 		onLoadFailed: function(error) {
-			// File does not exist yet; mark ready so future changes can create it
+			// File does not exist yet; mark ready and write initial defaults
 			root.stateLoaded = true
+			root.saveState()
+		}
+
+		onSaved: {
+			root.isSaving = false
+		}
+
+		onSaveFailed: function(error) {
+			root.isSaving = false
+			console.warn("WallpaperRotator: Failed to save state:", error)
 		}
 	}
 
@@ -113,7 +119,8 @@ BarWidget {
 		id: saveDebounceTimer
 		interval: 250
 		onTriggered: {
-			var payload = {
+			root.isSaving = true
+			const payload = {
 				intervalMinutes: root.intervalMinutes,
 				paused: root.paused
 			}
@@ -166,7 +173,7 @@ BarWidget {
 	}
 
 	function setInterval(minutes) {
-		var clamped = Math.max(1, Math.round(minutes))
+		const clamped = Math.max(1, Math.round(minutes))
 		root.intervalMinutes = clamped
 		if (settings) {
 			settings.intervalMinutes = clamped
@@ -210,9 +217,7 @@ BarWidget {
 			anchors.verticalCenterOffset: root.panelOpen ? -1 : 0
 			textFormat: Text.PlainText
 			text: root.paused ? root.iconPaused : root.iconActive
-			color: root.panelOpen
-			? root.accentColor
-			: (root.paused ? Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.45) : root.fgColor)
+			color: root.panelOpen ? root.accentColor : (root.paused ? Qt.rgba(fgColor.r, fgColor.g, fgColor.b, 0.45) : root.fgColor)
 			font.family: root.bar && root.bar.fontFamily ? root.bar.fontFamily : "Symbols Nerd Font Mono"
 			font.pixelSize: Math.round(root.barSize * 0.55)
 		}
@@ -230,10 +235,7 @@ BarWidget {
 			visible: width > 0
 
 			Behavior on width {
-				NumberAnimation {
-					duration: 140
-					easing.type: Easing.OutCubic
-				}
+				NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
 			}
 		}
 
@@ -252,7 +254,7 @@ BarWidget {
 			}
 
 			onWheel: function(wheel) {
-				var step = 5
+				const step = 5
 				if (wheel.angleDelta.y > 0) {
 					root.setInterval(root.intervalMinutes + step)
 				} else if (wheel.angleDelta.y < 0) {
@@ -266,10 +268,9 @@ BarWidget {
 	PopupWindow {
 		id: controlPanel
 		visible: root.panelOpen
-		grabFocus: true // Dismisses automatically when clicking outside or pressing Esc
+		grabFocus: true
 		color: "transparent"
 
-		// Anchor directly to the BarWidget item inside its parent PanelWindow
 		anchor.item: root
 		anchor.rect.x: (root.width - width) / 2
 		anchor.rect.y: root.height + 6
@@ -277,7 +278,6 @@ BarWidget {
 		implicitWidth: panelCard.implicitWidth
 		implicitHeight: panelCard.implicitHeight
 
-		// Sync state if closed via Escape or clicking outside
 		onVisibleChanged: {
 			if (!visible && root.panelOpen) root.close()
 		}
@@ -300,7 +300,6 @@ BarWidget {
 				// Header row
 				RowLayout {
 					Layout.fillWidth: true
-
 					Text {
 						textFormat: Text.PlainText
 						text: "Wallpaper Rotator"
@@ -316,7 +315,6 @@ BarWidget {
 						height: 20
 						radius: 5
 						color: closeMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.15) : "transparent"
-
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
@@ -325,7 +323,6 @@ BarWidget {
 							font.family: root.uiFont
 							font.pixelSize: root.normalFontSize
 						}
-
 						MouseArea {
 							id: closeMouse
 							anchors.fill: parent
@@ -334,12 +331,10 @@ BarWidget {
 						}
 					}
 				}
-
-				// Interval stepper (-  30 min  +)
+				// Interval stepper (- 30 min +)
 				RowLayout {
 					Layout.fillWidth: true
 					spacing: 6
-
 					Text {
 						textFormat: Text.PlainText
 						text: "Interval"
@@ -348,15 +343,11 @@ BarWidget {
 						font.pixelSize: root.normalFontSize
 						Layout.fillWidth: true
 					}
-
 					Rectangle {
 						width: 24
 						height: 24
 						radius: 5
-						color: minusMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
-
+						color: minusMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2) : Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
@@ -366,7 +357,6 @@ BarWidget {
 							font.pixelSize: root.normalFontSize
 							font.bold: true
 						}
-
 						MouseArea {
 							id: minusMouse
 							anchors.fill: parent
@@ -374,7 +364,6 @@ BarWidget {
 							onClicked: root.setInterval(root.intervalMinutes - 1)
 						}
 					}
-
 					Text {
 						textFormat: Text.PlainText
 						text: root.intervalMinutes + " min"
@@ -385,14 +374,11 @@ BarWidget {
 						horizontalAlignment: Text.AlignHCenter
 						Layout.minimumWidth: 46
 					}
-
 					Rectangle {
 						width: 24
 						height: 24
 						radius: 5
-						color: plusMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
+						color: plusMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2) : Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
@@ -424,9 +410,7 @@ BarWidget {
 							radius: 5
 							color: isSelected
 							? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.25)
-							: (presetMouse.containsMouse
-							? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.16)
-							: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.08))
+							: (presetMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.16) : Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.08))
 							border.width: isSelected ? 1 : 0
 							border.color: root.accentColor
 							Text {
@@ -455,9 +439,7 @@ BarWidget {
 						Layout.fillWidth: true
 						height: 26
 						radius: 5
-						color: nextMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
+						color: nextMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2) : Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1)
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
@@ -479,9 +461,7 @@ BarWidget {
 						radius: 5
 						color: root.paused
 						? Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, pauseMouse.containsMouse ? 0.35 : 0.22)
-						: (pauseMouse.containsMouse
-						? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2)
-						: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1))
+						: (pauseMouse.containsMouse ? Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.2) : Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.1))
 						Text {
 							anchors.centerIn: parent
 							textFormat: Text.PlainText
